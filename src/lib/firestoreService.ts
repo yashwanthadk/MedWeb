@@ -70,7 +70,10 @@ export async function checkIsAdmin(user: User | null): Promise<boolean> {
   }
 }
 
-export async function ensureUserProfile(user: User): Promise<UserProfileRecord | null> {
+export async function ensureUserProfile(
+  user: User,
+  preferredDisplayName?: string
+): Promise<UserProfileRecord | null> {
   if (!user.email) return null;
   const path = `users/${user.uid}`;
   try {
@@ -79,7 +82,7 @@ export async function ensureUserProfile(user: User): Promise<UserProfileRecord |
     if (snap.exists()) {
       return snap.data() as UserProfileRecord;
     }
-    const displayName = (user.displayName || user.email.split('@')[0] || 'Patient').slice(0, 120);
+    const displayName = (preferredDisplayName || user.displayName || user.email.split('@')[0] || 'Patient').slice(0, 120);
     const newProfile = {
       uid: user.uid,
       displayName,

@@ -29,7 +29,7 @@ service cloud.firestore {
     }
 
     function isOwner(uid) {
-      return isVerified() && request.auth.uid == uid;
+      return isSignedIn() && request.auth.uid == uid;
     }
 
     function isAdmin() {
@@ -148,7 +148,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
 
-      allow create: if isVerified() &&
+      allow create: if isSignedIn() &&
         isValidId(userId) &&
         isValidUserProfile(incoming()) &&
         request.auth.uid == userId &&
@@ -157,7 +157,7 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
-      allow update: if isVerified() &&
+      allow update: if isSignedIn() &&
         isValidId(userId) &&
         isValidUserProfile(incoming()) &&
         incoming().uid == existing().uid &&
@@ -189,10 +189,10 @@ service cloud.firestore {
 
     // Medical Reports collection
     match /reports/{reportId} {
-      allow get: if isSignedIn() && isValidId(reportId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
-      allow list: if isVerified() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
 
-      allow create: if isVerified() &&
+      allow create: if isSignedIn() &&
         isValidId(reportId) &&
         isValidMedicalReport(incoming()) &&
         incoming().ownerId == request.auth.uid &&
@@ -202,7 +202,7 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
-      allow update: if isVerified() &&
+      allow update: if isSignedIn() &&
         isValidId(reportId) &&
         isValidMedicalReport(incoming()) &&
         incoming().ownerId == existing().ownerId &&
@@ -210,7 +210,7 @@ service cloud.firestore {
         incoming().consentGiven == existing().consentGiven &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          // Tier 1: Admin / Clinician review update (may amend even after reviewed)
+          // Tier 1: Admin / Clinician review update (requires email_verified)
           (isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'clinicianNotes', 'reviewedBy', 'updatedAt']) &&
             incoming().status in ['analyzed', 'review_requested', 'reviewed']) ||
@@ -221,15 +221,15 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
         );
 
-      allow delete: if isVerified() && isValidId(reportId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(reportId) && (existing().ownerId == request.auth.uid || isAdmin());
     }
 
     // Append-only Audit Logs collection
     match /auditLogs/{logId} {
-      allow get: if isSignedIn() && isValidId(logId) && isVerified() && (isAdmin() || existing().actorUid == request.auth.uid);
-      allow list: if isVerified() && (isAdmin() || existing().actorUid == request.auth.uid);
+      allow get: if isSignedIn() && isValidId(logId) && (existing().actorUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().actorUid == request.auth.uid || isAdmin());
 
-      allow create: if isVerified() &&
+      allow create: if isSignedIn() &&
         isValidId(logId) &&
         isValidAuditLogEntry(incoming()) &&
         incoming().actorUid == request.auth.uid &&

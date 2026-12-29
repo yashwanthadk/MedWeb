@@ -61,14 +61,14 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
       return;
     }
     const decoded = await adminAuth.verifyIdToken(match[1]);
-    if (!decoded.uid || !decoded.email || decoded.email_verified !== true) {
-      res.status(403).json({ error: 'A verified email account is required to analyze reports.' });
+    if (!decoded.uid || !decoded.email) {
+      res.status(403).json({ error: 'A signed-in account with an email address is required.' });
       return;
     }
     req.user = {
       uid: decoded.uid,
       email: decoded.email,
-      emailVerified: true,
+      emailVerified: decoded.email_verified === true,
     };
     next();
   } catch {
@@ -586,7 +586,7 @@ app.post('/api/supabase/sync', requireAuth, async (req: AuthedRequest, res: Resp
   }
 
   const caller = req.user!;
-  const isAdmin = caller.email === ADMIN_EMAIL;
+  const isAdmin = caller.emailVerified && caller.email === ADMIN_EMAIL;
 
   try {
     const payload = parsed.data;

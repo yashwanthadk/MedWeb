@@ -1,5 +1,13 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  onAuthStateChanged,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  updateProfile,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signOut,
+} from 'firebase/auth';
 import type { User } from 'firebase/auth';
 import {
   Plus,
@@ -13,7 +21,7 @@ import {
   LogOut,
   CheckCircle2,
 } from 'lucide-react';
-import { auth, googleProvider, testFirestoreConnection } from './lib/firebase.ts';
+import { auth, testFirestoreConnection } from './lib/firebase.ts';
 import type { MedicalReportRecord } from './lib/types.ts';
 import {
   ensureUserProfile,
@@ -104,15 +112,58 @@ function MedAIApp() {
     }
   }, [authReady, user, loadPatientReports]);
 
-  const handleSignIn = async () => {
+  const formatAuthError = (err: unknown): string => {
+    const code = (err as { code?: string } | null)?.code || '';
+    if (code === 'auth/operation-not-allowed') {
+      return 'Email/Password sign-in is not yet enabled. In Firebase Console, open Authentication -> Sign-in method -> Email/Password and enable it.';
+    }
+    if (code === 'auth/email-already-in-use') {
+      return 'An account with this email already exists. Switch to Log In instead.';
+    }
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+      return 'Incorrect email or password. Please check your details and try again.';
+    }
+    if (code === 'auth/weak-password') {
+      return 'Password is too weak. Please use at least 6 characters.';
+    }
+    if (code === 'auth/invalid-email') {
+      return 'Please enter a valid email address.';
+    }
+    if (code === 'auth/too-many-requests') {
+      return 'Too many attempts. Please wait a moment and try again.';
+    }
+    return err instanceof Error ? err.message : 'Unable to complete authentication.';
+  };
+
+  const handleRegister = async (fullName: string, email: string, password: string) => {
     setAuthError(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      await updateProfile(cred.user, { displayName: fullName });
+      await ensureUserProfile(cred.user, fullName);
+      sendEmailVerification(cred.user).catch(() => {});
+      showToast('Account created');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sign-in was interrupted.';
-      if (!msg.includes('popup-closed-by-user')) {
-        setAuthError(msg);
-      }
+      setAuthError(formatAuthError(err));
+    }
+  };
+
+  const handleLogin = async (email: string, password: string) => {
+    setAuthError(null);
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+      showToast('Logged in');
+    } catch (err) {
+      setAuthError(formatAuthError(err));
+    }
+  };
+
+  const handleResetPassword = async (email: string) => {
+    setAuthError(null);
+    try {
+      await sendPasswordResetEmail(auth, email);
+    } catch (err) {
+      setAuthError(formatAuthError(err));
     }
   };
 
@@ -221,7 +272,15 @@ function MedAIApp() {
   }
 
   if (!user) {
-    return <AuthGate onSignIn={handleSignIn} error={authError} />;
+    return (
+      <AuthGate
+        onRegister={handleRegister}
+        onLogin={handleLogin}
+        onResetPassword={handleResetPassword}
+        error={authError}
+        onClearError={() => setAuthError(null)}
+      />
+    );
   }
 
   return (
