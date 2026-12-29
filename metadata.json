@@ -1,0 +1,6 @@
+{
+  "name": "MedAI Report Analyzer",
+  "description": "AI-assisted medical report analyzer helping patients understand blood test results and chest X-ray observations with combined summaries and downloadable PDF reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

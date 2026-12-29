@@ -1,0 +1,315 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private patient account profile containing PII and consent acknowledgement. Access strictly restricted to owner or verified admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account holder."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "User full display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Verified account email address."
+        },
+        "consentAcknowledged": {
+          "type": "boolean",
+          "description": "Indicates the user accepted healthcare privacy and processing terms."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": ["uid", "displayName", "email", "consentAcknowledged", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authoritative RBAC record designating an administrator account.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the administrator."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Verified email address of the administrator."
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "MedicalReport": {
+      "title": "MedicalReport",
+      "description": "Consolidated patient medical report analysis record containing structured blood test findings, X-ray observations, and combined patient-friendly summary. No raw medical image/PDF binaries are stored.",
+      "type": "object",
+      "properties": {
+        "reportCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "pattern": "^MED-[0-9]{4}-[A-Z0-9]{4,8}$",
+          "description": "Unique human-readable report identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Immutable Firebase Auth UID of the owning patient."
+        },
+        "patientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Patient name as provided for the report header."
+        },
+        "patientAge": {
+          "type": "integer",
+          "description": "Patient age in years (0 to 130)."
+        },
+        "patientSex": {
+          "type": "string",
+          "enum": ["Female", "Male", "Other", "Prefer not to say"],
+          "description": "Biological sex / clinical reference group."
+        },
+        "clinicalContext": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional patient-supplied symptoms or reason for testing."
+        },
+        "consentGiven": {
+          "type": "boolean",
+          "description": "Explicit patient consent required prior to AI processing."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["analyzed", "review_requested", "reviewed"],
+          "description": "Workflow lifecycle state of the report."
+        },
+        "hasBloodReport": {
+          "type": "boolean",
+          "description": "Whether a blood test report was analyzed."
+        },
+        "hasXrayReport": {
+          "type": "boolean",
+          "description": "Whether a chest X-ray image was analyzed."
+        },
+        "bloodFileName": {
+          "type": "string",
+          "maxLength": 180,
+          "description": "Sanitized original filename of the blood report."
+        },
+        "xrayFileName": {
+          "type": "string",
+          "maxLength": 180,
+          "description": "Sanitized original filename of the X-ray image."
+        },
+        "bloodParameterCount": {
+          "type": "integer",
+          "description": "Total extracted blood test parameters (0 to 60)."
+        },
+        "abnormalCount": {
+          "type": "integer",
+          "description": "Count of parameters outside lab reference range (0 to 60)."
+        },
+        "bloodParameters": {
+          "type": "array",
+          "description": "Bounded array (max 60) of structured blood test parameter results."
+        },
+        "bloodSummary": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Plain-language summary of blood test findings."
+        },
+        "xrayQualityStatus": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Validation result for uploaded image type and quality."
+        },
+        "xrayObservations": {
+          "type": "array",
+          "description": "Bounded array (max 25) of structured chest X-ray observations for clinician review."
+        },
+        "xraySummary": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Plain-language explanation of X-ray observations and uncertainty."
+        },
+        "xrayLimitations": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Explicit limitations, image-quality notes, and uncertainty disclosures."
+        },
+        "overallSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000,
+          "description": "Combined patient-friendly summary integrating available findings."
+        },
+        "priorityReviewItems": {
+          "type": "array",
+          "description": "Bounded array (max 15) of findings warranting clinician review."
+        },
+        "questionsForDoctor": {
+          "type": "array",
+          "description": "Bounded array (max 12) of suggested questions to discuss with a physician."
+        },
+        "disclaimer": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1000,
+          "description": "Mandatory AI-assistance non-diagnostic medical disclaimer."
+        },
+        "clinicianNotes": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Optional note entered by an authorized clinician/admin during review."
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID or identifier of reviewing admin when status is reviewed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "reportCode",
+        "ownerId",
+        "patientName",
+        "patientAge",
+        "patientSex",
+        "clinicalContext",
+        "consentGiven",
+        "status",
+        "hasBloodReport",
+        "hasXrayReport",
+        "bloodFileName",
+        "xrayFileName",
+        "bloodParameterCount",
+        "abnormalCount",
+        "bloodParameters",
+        "bloodSummary",
+        "xrayQualityStatus",
+        "xrayObservations",
+        "xraySummary",
+        "xrayLimitations",
+        "overallSummary",
+        "priorityReviewItems",
+        "questionsForDoctor",
+        "disclaimer",
+        "clinicianNotes",
+        "reviewedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable append-only audit trail entry recording report uploads, analyses, views, PDF downloads, and review state changes.",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the actor performing the event."
+        },
+        "actorEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Verified email of the actor."
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "CONSENT_ACCEPTED",
+            "REPORT_CREATED",
+            "REPORT_VIEWED",
+            "PDF_DOWNLOADED",
+            "REVIEW_REQUESTED",
+            "REVIEW_COMPLETED",
+            "REPORT_DELETED"
+          ],
+          "description": "Audited action type."
+        },
+        "reportId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Associated report document ID, or empty string for account-level events."
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Concise non-sensitive description of the audited action."
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server event timestamp."
+        }
+      },
+      "required": ["actorUid", "actorEmail", "action", "reportId", "details", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles with PII isolation."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authoritative administrator role registry."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/MedicalReport" },
+      "description": "Patient medical reports and structured AI analyses owned by ownerId."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Immutable append-only security and compliance audit trail."
+    }
+  }
+}

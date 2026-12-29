@@ -1,0 +1,243 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core identity and static validation primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'yashwanthadk451@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() >= 3 && email.size() <= 254 && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidReportCode(code) {
+      return code is string && code.size() >= 8 && code.size() <= 32 && code.matches('^MED-[0-9]{4}-[A-Z0-9]{4,8}$');
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'consentAcknowledged', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'consentAcknowledged', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isValidEmail(data.email) &&
+        data.consentAcknowledged is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: AdminRecord
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedAt']) &&
+        isValidId(data.uid) &&
+        isValidEmail(data.email) &&
+        data.grantedAt is timestamp;
+    }
+
+    // Validation Blueprint: MedicalReport
+    function isValidMedicalReport(data) {
+      return data.keys().hasAll([
+          'reportCode', 'ownerId', 'patientName', 'patientAge', 'patientSex',
+          'clinicalContext', 'consentGiven', 'status',
+          'hasBloodReport', 'hasXrayReport', 'bloodFileName', 'xrayFileName',
+          'bloodParameterCount', 'abnormalCount', 'bloodParameters', 'bloodSummary',
+          'xrayQualityStatus', 'xrayObservations', 'xraySummary', 'xrayLimitations',
+          'overallSummary', 'priorityReviewItems', 'questionsForDoctor',
+          'disclaimer', 'clinicianNotes', 'reviewedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'reportCode', 'ownerId', 'patientName', 'patientAge', 'patientSex',
+          'clinicalContext', 'consentGiven', 'status',
+          'hasBloodReport', 'hasXrayReport', 'bloodFileName', 'xrayFileName',
+          'bloodParameterCount', 'abnormalCount', 'bloodParameters', 'bloodSummary',
+          'xrayQualityStatus', 'xrayObservations', 'xraySummary', 'xrayLimitations',
+          'overallSummary', 'priorityReviewItems', 'questionsForDoctor',
+          'disclaimer', 'clinicianNotes', 'reviewedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidReportCode(data.reportCode) &&
+        isValidId(data.ownerId) &&
+        data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 120 &&
+        data.patientAge is int && data.patientAge >= 0 && data.patientAge <= 130 &&
+        data.patientSex in ['Female', 'Male', 'Other', 'Prefer not to say'] &&
+        data.clinicalContext is string && data.clinicalContext.size() <= 1000 &&
+        data.consentGiven == true &&
+        data.status in ['analyzed', 'review_requested', 'reviewed'] &&
+        data.hasBloodReport is bool &&
+        data.hasXrayReport is bool &&
+        (data.hasBloodReport == true || data.hasXrayReport == true) &&
+        data.bloodFileName is string && data.bloodFileName.size() <= 180 &&
+        data.xrayFileName is string && data.xrayFileName.size() <= 180 &&
+        data.bloodParameterCount is int && data.bloodParameterCount >= 0 && data.bloodParameterCount <= 60 &&
+        data.abnormalCount is int && data.abnormalCount >= 0 && data.abnormalCount <= 60 &&
+        data.bloodParameters is list && data.bloodParameters.size() <= 60 &&
+        (data.bloodParameters.size() == 0 || data.bloodParameters[0] is map) &&
+        data.bloodSummary is string && data.bloodSummary.size() <= 4000 &&
+        data.xrayQualityStatus is string && data.xrayQualityStatus.size() <= 40 &&
+        data.xrayObservations is list && data.xrayObservations.size() <= 25 &&
+        (data.xrayObservations.size() == 0 || data.xrayObservations[0] is map) &&
+        data.xraySummary is string && data.xraySummary.size() <= 4000 &&
+        data.xrayLimitations is string && data.xrayLimitations.size() <= 2000 &&
+        data.overallSummary is string && data.overallSummary.size() >= 1 && data.overallSummary.size() <= 5000 &&
+        data.priorityReviewItems is list && data.priorityReviewItems.size() <= 15 &&
+        (data.priorityReviewItems.size() == 0 || data.priorityReviewItems[0] is string) &&
+        data.questionsForDoctor is list && data.questionsForDoctor.size() <= 12 &&
+        (data.questionsForDoctor.size() == 0 || data.questionsForDoctor[0] is string) &&
+        data.disclaimer is string && data.disclaimer.size() >= 10 && data.disclaimer.size() <= 1000 &&
+        data.clinicianNotes is string && data.clinicianNotes.size() <= 2000 &&
+        data.reviewedBy is string && data.reviewedBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: AuditLogEntry
+    function isValidAuditLogEntry(data) {
+      return data.keys().hasAll(['actorUid', 'actorEmail', 'action', 'reportId', 'details', 'timestamp']) &&
+        data.keys().hasOnly(['actorUid', 'actorEmail', 'action', 'reportId', 'details', 'timestamp']) &&
+        isValidId(data.actorUid) &&
+        isValidEmail(data.actorEmail) &&
+        data.action in [
+          'CONSENT_ACCEPTED',
+          'REPORT_CREATED',
+          'REPORT_VIEWED',
+          'PDF_DOWNLOADED',
+          'REVIEW_REQUESTED',
+          'REVIEW_COMPLETED',
+          'REPORT_DELETED'
+        ] &&
+        data.reportId is string && data.reportId.size() <= 128 &&
+        data.details is string && data.details.size() <= 300 &&
+        data.timestamp is timestamp;
+    }
+
+    // Users collection (strict PII isolation)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        request.auth.uid == userId &&
+        incoming().uid == request.auth.uid &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'consentAcknowledged', 'updatedAt']))
+        );
+
+      allow delete: if false;
+    }
+
+    // Admins RBAC collection
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(adminId) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().uid == adminId &&
+        incoming().grantedAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isAdmin() && isValidId(adminId) && adminId != request.auth.uid;
+    }
+
+    // Medical Reports collection
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (isAdmin() || existing().ownerId == request.auth.uid);
+
+      allow create: if isVerified() &&
+        isValidId(reportId) &&
+        isValidMedicalReport(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'analyzed' &&
+        incoming().clinicianNotes == '' &&
+        incoming().reviewedBy == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(reportId) &&
+        isValidMedicalReport(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().reportCode == existing().reportCode &&
+        incoming().consentGiven == existing().consentGiven &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Admin / Clinician review update (may amend even after reviewed)
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'clinicianNotes', 'reviewedBy', 'updatedAt']) &&
+            incoming().status in ['analyzed', 'review_requested', 'reviewed']) ||
+          // Tier 2: Patient requests clinician review (blocked once terminal status 'reviewed' reached)
+          (existing().ownerId == request.auth.uid &&
+            existing().status == 'analyzed' &&
+            incoming().status == 'review_requested' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if isVerified() && isValidId(reportId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Append-only Audit Logs collection
+    match /auditLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && isVerified() && (isAdmin() || existing().actorUid == request.auth.uid);
+      allow list: if isVerified() && (isAdmin() || existing().actorUid == request.auth.uid);
+
+      allow create: if isVerified() &&
+        isValidId(logId) &&
+        isValidAuditLogEntry(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().actorEmail == request.auth.token.email &&
+        incoming().timestamp == request.time;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
