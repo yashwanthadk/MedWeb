@@ -1,0 +1,16 @@
+{
+  "functions": {
+    "api/analyze/*.ts": {
+      "maxDuration": 60
+    },
+    "api/supabase/*.ts": {
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
