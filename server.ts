@@ -667,7 +667,29 @@ app.post('/api/supabase/sync', requireAuth, async (req: AuthedRequest, res: Resp
   }
 });
 
+// Always return JSON for unmatched /api/* routes (never HTML 404 pages)
+app.use('/api', (req: Request, res: Response) => {
+  res.status(404).json({
+    error: `API endpoint ${req.method} ${req.originalUrl} was not found.`,
+  });
+});
+
+// Catch-all JSON error handler for unexpected /api/* failures
+app.use((err: Error & { status?: number }, req: Request, res: Response, next: NextFunction) => {
+  if (req.path.startsWith('/api/')) {
+    console.error('Unhandled API error:', err?.message || err);
+    res.status(err?.status && err.status >= 400 && err.status < 600 ? err.status : 500).json({
+      error: 'An unexpected server error occurred while processing the request.',
+    });
+    return;
+  }
+  next(err);
+});
+
 async function startServer() {
+  const distPath = path.resolve(process.cwd(), 'dist');
+  const hasDistBuild = fs.existsSync(path.join(distPath, 'index.html'));
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -675,16 +697,12 @@ async function startServer() {
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else {
-    const distPath = path.resolve(process.cwd(), 'dist');
+  } else if (hasDistBuild) {
     app.use(express.static(distPath));
     app.use((req: Request, res: Response, next: NextFunction) => {
       if (req.method === 'GET' && !req.path.startsWith('/api/')) {
-        const indexPath = path.join(distPath, 'index.html');
-        if (fs.existsSync(indexPath)) {
-          res.sendFile(indexPath);
-          return;
-        }
+        res.sendFile(path.join(distPath, 'index.html'));
+        return;
       }
       next();
     });

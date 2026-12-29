@@ -26,6 +26,70 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const BLOOD_ALLOWED = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 const XRAY_ALLOWED = ['image/jpeg', 'image/png', 'image/webp'];
 
+function inferMimeType(file: File): string {
+  if (file.type) return file.type;
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  return '';
+}
+
+async function parseApiResponse<T>(res: Response, endpoint: string): Promise<T> {
+  const rawText = await res.text();
+  const contentType = res.headers.get('content-type') || '';
+  let parsed: unknown = null;
+  let isJson = false;
+
+  if (rawText.trim()) {
+    try {
+      parsed = JSON.parse(rawText);
+      isJson = true;
+    } catch {
+      isJson = false;
+    }
+  }
+
+  const serverError =
+    isJson && parsed && typeof parsed === 'object' && 'error' in parsed && typeof (parsed as { error?: unknown }).error === 'string'
+      ? (parsed as { error: string }).error
+      : null;
+
+  if (!res.ok) {
+    if (serverError) {
+      throw new Error(serverError);
+    }
+    const snippet = rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (res.status === 404) {
+      throw new Error(
+        `Analysis endpoint (${endpoint}) returned 404 Not Found. Verify the backend server is running and serving /api routes${snippet ? ` ("${snippet}")` : ''}.`
+      );
+    }
+    if (res.status === 413) {
+      throw new Error('The uploaded file is too large. Please upload a file smaller than 10 MB.');
+    }
+    if (res.status === 401 || res.status === 403) {
+      throw new Error('Your sign-in session could not be verified. Please sign out and sign in again.');
+    }
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      throw new Error(`The analysis server is temporarily unavailable (HTTP ${res.status}). Please try again.`);
+    }
+    throw new Error(
+      `Request to ${endpoint} failed with HTTP ${res.status}${snippet ? `: ${snippet}` : ''}.`
+    );
+  }
+
+  if (!isJson) {
+    const snippet = rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+    throw new Error(
+      `Expected JSON from ${endpoint} (${contentType || 'unknown content type'}), but received an unexpected response${snippet ? `: "${snippet}"` : ''}.`
+    );
+  }
+
+  return parsed as T;
+}
+
 function readFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -76,7 +140,8 @@ export function UploadWizard({ user, onCancel, onReportCreated }: UploadWizardPr
       setBloodFile(null);
       return;
     }
-    if (!BLOOD_ALLOWED.includes(file.type)) {
+    const mime = inferMimeType(file);
+    if (!BLOOD_ALLOWED.includes(mime)) {
       setError('Blood report must be a PDF, JPG, PNG, or WebP file.');
       return;
     }
@@ -97,7 +162,8 @@ export function UploadWizard({ user, onCancel, onReportCreated }: UploadWizardPr
       }
       return;
     }
-    if (!XRAY_ALLOWED.includes(file.type)) {
+    const mime = inferMimeType(file);
+    if (!XRAY_ALLOWED.includes(mime)) {
       setError('Chest X-ray image must be a JPG, PNG, or WebP file.');
       return;
     }
@@ -172,7 +238,7 @@ export function UploadWizard({ user, onCancel, onReportCreated }: UploadWizardPr
           method: 'POST',
           headers: authHeaders,
           body: JSON.stringify({
-            mimeType: bloodFile.type,
+            mimeType: inferMimeType(bloodFile),
             base64Data,
             fileName: bloodFile.name,
             patientAge: ageNum,
@@ -180,9 +246,7 @@ export function UploadWizard({ user, onCancel, onReportCreated }: UploadWizardPr
             clinicalContext,
           }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to analyze blood report.');
-        bloodResult = data as BloodAnalysisResult;
+        bloodResult = await parseApiResponse<BloodAnalysisResult>(res, '/api/analyze/blood');
       }
 
       if (xrayFile) {
@@ -193,7 +257,7 @@ export function UploadWizard({ user, onCancel, onReportCreated }: UploadWizardPr
           method: 'POST',
           headers: authHeaders,
           body: JSON.stringify({
-            mimeType: xrayFile.type,
+            mimeType: inferMimeType(xrayFile),
             base64Data,
             fileName: xrayFile.name,
             patientAge: ageNum,
@@ -201,9 +265,7 @@ export function UploadWizard({ user, onCancel, onReportCreated }: UploadWizardPr
             clinicalContext,
           }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to analyze chest X-ray.');
-        xrayResult = data as XrayAnalysisResult;
+        xrayResult = await parseApiResponse<XrayAnalysisResult>(res, '/api/analyze/xray');
       }
 
       setStageIndex(4);
@@ -220,11 +282,7 @@ export function UploadWizard({ user, onCancel, onReportCreated }: UploadWizardPr
           xrayAnalysis: xrayResult,
         }),
       });
-      const combinedData = await combinedRes.json();
-      if (!combinedRes.ok) {
-        throw new Error(combinedData.error || 'Failed to generate combined summary.');
-      }
-      const combined = combinedData as CombinedSummaryResult;
+      const combined = await parseApiResponse<CombinedSummaryResult>(combinedRes, '/api/analyze/combined');
 
       setStageIndex(5);
       setProgressStage('Saving structured report securely...');

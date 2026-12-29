@@ -36,7 +36,15 @@ async function tryServerSync(
       // Server-side service role key not configured; fall back to direct client sync
       return { handled: false };
     }
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    const rawText = await res.text();
+    let data: { ok?: boolean; error?: string } = {};
+    if (rawText.trim()) {
+      try {
+        data = JSON.parse(rawText) as { ok?: boolean; error?: string };
+      } catch {
+        return { handled: false };
+      }
+    }
     if (!res.ok) {
       return {
         handled: true,
