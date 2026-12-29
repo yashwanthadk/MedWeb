@@ -67,7 +67,9 @@ async function parseApiResponse<T>(res: Response, endpoint: string): Promise<T> 
       );
     }
     if (res.status === 413) {
-      throw new Error('The uploaded file is too large. Please upload a file smaller than 10 MB.');
+      throw new Error(
+        'The uploaded file is too large for the serverless request limit (max ~3 MB raw file on Vercel after encoding). Please compress or resize the file and try again.'
+      );
     }
     if (res.status === 401 || res.status === 403) {
       throw new Error('Your sign-in session could not be verified. Please sign out and sign in again.');
